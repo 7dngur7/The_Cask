@@ -3,14 +3,21 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Header } from '@/components/header'
+import Link from 'next/link'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Slider } from '@/components/ui/slider'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '';
 
-export default function AddLogPage() {
+export default function NewTastingPage() {
   const [isEditMode, setIsEditMode] = useState(false);
   const [editLogId, setEditLogId] = useState(null);
   const [formData, setFormData] = useState({
-    // 기본 정보
     type: '',
     productName: '',
     country: '',
@@ -20,58 +27,23 @@ export default function AddLogPage() {
     region: '',
     age: '',
     tastingDate: '',
-    
-    // 평점
     rating: 0,
-    
-    // 색상
     color: '',
-    
-    // 향 (레이터 차트)
     noseProfile: {
-      chocolate: 0,
-      fruity: 0,
-      floral: 0,
-      spicy: 0,
-      cereal: 0,
-      peaty: 0,
-      sulphury: 0,
-      feinty: 0,
-      nutty: 0,
-      woody: 0,
-      winey: 0
+      chocolate: 0, fruity: 0, floral: 0, spicy: 0, cereal: 0,
+      peaty: 0, sulphury: 0, feinty: 0, nutty: 0, woody: 0, winey: 0
     },
     noseNotes: '',
-    
-    // 맛
     tasteProfile: {
-      chocolate: 0,
-      fruity: 0,
-      floral: 0,
-      spicy: 0,
-      cereal: 0,
-      peaty: 0,
-      sulphury: 0,
-      feinty: 0,
-      nutty: 0,
-      woody: 0,
-      winey: 0
+      chocolate: 0, fruity: 0, floral: 0, spicy: 0, cereal: 0,
+      peaty: 0, sulphury: 0, feinty: 0, nutty: 0, woody: 0, winey: 0
     },
     tasteCharacteristics: {
-      light: false,
-      smooth: false,
-      creamy: false,
-      oily: false,
-      dry: false,
-      powerful: false
+      light: false, smooth: false, creamy: false, oily: false, dry: false, powerful: false
     },
     tasteNotes: '',
-    
-    // 피니시
     finishLength: 0,
     finishNotes: '',
-    
-    // 추가 정보
     location: '',
     memo: ''
   });
@@ -83,12 +55,12 @@ export default function AddLogPage() {
   const router = useRouter();
 
   const colorOptions = [
-    'DARK OAK', 'MAHOGANY', 'COPPER', 'AMBER', 'GOLD', 
+    'DARK OAK', 'MAHOGANY', 'COPPER', 'AMBER', 'GOLD',
     'HONEY', 'STRAW', 'WHITE WINE', 'CLEAR'
   ];
 
   const profileLabels = [
-    'CHOCOLATE', 'FRUITY', 'FLORAL', 'SPICY', 'CEREAL', 
+    'CHOCOLATE', 'FRUITY', 'FLORAL', 'SPICY', 'CEREAL',
     'PEATY', 'SULPHURY', 'FEINTY', 'NUTTY', 'WOODY', 'WINEY'
   ];
 
@@ -102,18 +74,19 @@ export default function AddLogPage() {
       router.push('/');
       return;
     }
-    
-    // URL 파라미터에서 로그 ID 확인
+
     const urlParams = new URLSearchParams(window.location.search);
     const logId = urlParams.get('logId');
-    
+    const prefillWhiskyId = urlParams.get('whiskyId');
+
     if (logId) {
       setIsEditMode(true);
       setEditLogId(logId);
       loadExistingLog(logId);
+    } else if (prefillWhiskyId) {
+      loadWhiskyForPrefill(prefillWhiskyId);
     }
-    
-    // 편집 모드든 새로 추가 모드든 위스키 목록은 항상 로드
+
     loadWhiskies();
   }, [router]);
 
@@ -126,53 +99,47 @@ export default function AddLogPage() {
     }
   };
 
-  const loadExistingLog = async (logId) => {
+  const loadWhiskyForPrefill = async (whiskyId: string) => {
+    try {
+      const { data } = await axios.get(`${API_BASE}/api/whiskies/${whiskyId}`);
+      setFormData(prev => ({
+        ...prev,
+        productName: data.nameKo,
+        distillery: data.distillery,
+        type: data.category,
+        region: data.region,
+        age: data.age,
+      }));
+    } catch (error) {
+      console.error('위스키 프리필 로드 실패:', error);
+    }
+  };
+
+  const loadExistingLog = async (logId: string) => {
     try {
       const token = localStorage.getItem('token');
       const { data } = await axios.get(`${API_BASE}/api/logs`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      
-      const log = data.find(l => l.id === parseInt(logId));
+
+      const log = data.find((l: any) => l.id === parseInt(logId));
       if (log) {
-        // 메모에서 정보 파싱
         const memo = log.memo || '';
-        const lines = memo.split('\n').filter(line => line.trim());
-        
-        // 기본 정보 파싱
+        const lines = memo.split('\n').filter((line: string) => line.trim());
+
         const parsedData = {
-          type: '',
-          productName: log.whisky?.nameKo || '',
-          country: '',
-          alcoholContent: '',
-          openingDate: '',
-          distillery: log.whisky?.distillery || '',
-          region: '',
-          age: '',
-          tastingDate: new Date(log.createdAt).toISOString().split('T')[0],
-          rating: log.rating,
-          color: '',
-          noseProfile: {
-            chocolate: 0, fruity: 0, floral: 0, spicy: 0, cereal: 0,
-            peaty: 0, sulphury: 0, feinty: 0, nutty: 0, woody: 0, winey: 0
-          },
+          type: '', productName: log.whisky?.nameKo || '', country: '', alcoholContent: '', openingDate: '',
+          distillery: log.whisky?.distillery || '', region: '', age: '', tastingDate: new Date(log.createdAt).toISOString().split('T')[0],
+          rating: log.rating, color: '',
+          noseProfile: { chocolate: 0, fruity: 0, floral: 0, spicy: 0, cereal: 0, peaty: 0, sulphury: 0, feinty: 0, nutty: 0, woody: 0, winey: 0 },
           noseNotes: '',
-          tasteProfile: {
-            chocolate: 0, fruity: 0, floral: 0, spicy: 0, cereal: 0,
-            peaty: 0, sulphury: 0, feinty: 0, nutty: 0, woody: 0, winey: 0
-          },
-          tasteCharacteristics: {
-            light: false, smooth: false, creamy: false, oily: false, dry: false, powerful: false
-          },
+          tasteProfile: { chocolate: 0, fruity: 0, floral: 0, spicy: 0, cereal: 0, peaty: 0, sulphury: 0, feinty: 0, nutty: 0, woody: 0, winey: 0 },
+          tasteCharacteristics: { light: false, smooth: false, creamy: false, oily: false, dry: false, powerful: false },
           tasteNotes: '',
-          finishLength: 0,
-          finishNotes: '',
-          location: log.location || '',
-          memo: ''
+          finishLength: 0, finishNotes: '', location: log.location || '', memo: ''
         };
 
-        // 메모에서 정보 추출
-        lines.forEach(line => {
+        lines.forEach((line: string) => {
           if (line.includes('타입:')) parsedData.type = line.split('타입:')[1]?.trim() || '';
           if (line.includes('제품명:')) parsedData.productName = line.split('제품명:')[1]?.trim() || '';
           if (line.includes('증류소:')) parsedData.distillery = line.split('증류소:')[1]?.trim() || '';
@@ -184,9 +151,7 @@ export default function AddLogPage() {
                 const profile = JSON.parse(profileStr);
                 parsedData.noseProfile = { ...parsedData.noseProfile, ...profile };
               }
-            } catch (e) {
-              console.warn('향 프로파일 파싱 실패:', e);
-            }
+            } catch (e) { console.warn('향 프로파일 파싱 실패:', e); }
           }
           if (line.includes('향 노트:')) parsedData.noseNotes = line.split('향 노트:')[1]?.trim() || '';
           if (line.includes('맛 프로파일:')) {
@@ -196,17 +161,15 @@ export default function AddLogPage() {
                 const profile = JSON.parse(profileStr);
                 parsedData.tasteProfile = { ...parsedData.tasteProfile, ...profile };
               }
-            } catch (e) {
-              console.warn('맛 프로파일 파싱 실패:', e);
-            }
+            } catch (e) { console.warn('맛 프로파일 파싱 실패:', e); }
           }
           if (line.includes('맛 특성:')) {
             const characteristics = line.split('맛 특성:')[1]?.trim() || '';
             if (characteristics) {
-              characteristics.split(',').forEach(char => {
+              characteristics.split(',').forEach((char: string) => {
                 const trimmed = char.trim().toLowerCase();
                 if (parsedData.tasteCharacteristics.hasOwnProperty(trimmed)) {
-                  parsedData.tasteCharacteristics[trimmed] = true;
+                  parsedData.tasteCharacteristics[trimmed as keyof typeof parsedData.tasteCharacteristics] = true;
                 }
               });
             }
@@ -229,37 +192,30 @@ export default function AddLogPage() {
     }
   };
 
-  const handleInputChange = (field, value) => {
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
+  const handleInputChange = (field: string, value: any) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
   };
 
-  const handleWhiskySelect = (whiskyName) => {
-    const selectedWhisky = whiskies.find(w => w.nameKo === whiskyName);
+  const handleWhiskySelect = (whiskyName: string) => {
+    const selectedWhisky = whiskies.find((w: any) => w.nameKo === whiskyName);
     if (selectedWhisky) {
       setFormData(prev => ({
         ...prev,
         productName: selectedWhisky.nameKo,
         distillery: selectedWhisky.distillery,
-        type: selectedWhisky.category
+        type: selectedWhisky.category,
+        region: selectedWhisky.region,
+        age: selectedWhisky.age,
       }));
     } else {
-      setFormData(prev => ({
-        ...prev,
-        productName: whiskyName
-      }));
+      setFormData(prev => ({ ...prev, productName: whiskyName }));
     }
   };
 
-  const handleNestedChange = (parent, field, value) => {
+  const handleNestedChange = (parent: string, field: string, value: any) => {
     setFormData(prev => ({
       ...prev,
-      [parent]: {
-        ...prev[parent],
-        [field]: value
-      }
+      [parent]: { ...prev[parent as keyof typeof prev], [field]: value }
     }));
   };
 
@@ -271,9 +227,7 @@ export default function AddLogPage() {
           key={i}
           type="button"
           onClick={() => handleInputChange('rating', i)}
-          className={`text-3xl ${
-            i <= formData.rating ? 'text-yellow-400' : 'text-gray-300'
-          } hover:text-yellow-400 transition`}
+          className={`text-3xl ${i <= formData.rating ? 'text-yellow-400' : 'text-gray-300'} hover:text-yellow-400 transition`}
         >
           ★
         </button>
@@ -282,37 +236,30 @@ export default function AddLogPage() {
     return stars;
   };
 
-  const renderProfileChart = (profile, onChange) => {
+  const renderProfileChart = (profile: any, onChange: (field: string, value: number) => void) => {
     return (
       <div className="relative w-48 h-48 mx-auto">
         <svg viewBox="0 0 200 200" className="w-full h-full">
-          {/* 배경 원들 */}
-          <circle cx="100" cy="100" r="80" fill="none" stroke="#e5e7eb" strokeWidth="1"/>
-          <circle cx="100" cy="100" r="60" fill="none" stroke="#e5e7eb" strokeWidth="1"/>
-          <circle cx="100" cy="100" r="40" fill="none" stroke="#e5e7eb" strokeWidth="1"/>
-          <circle cx="100" cy="100" r="20" fill="none" stroke="#e5e7eb" strokeWidth="1"/>
-          
-          {/* 축들 */}
+          <circle cx="100" cy="100" r="80" fill="none" stroke="var(--border)" strokeWidth="1"/>
+          <circle cx="100" cy="100" r="60" fill="none" stroke="var(--border)" strokeWidth="1"/>
+          <circle cx="100" cy="100" r="40" fill="none" stroke="var(--border)" strokeWidth="1"/>
+          <circle cx="100" cy="100" r="20" fill="none" stroke="var(--border)" strokeWidth="1"/>
+
           {profileLabels.map((label, index) => {
             const angle = (index * 360) / profileLabels.length;
             const radian = (angle * Math.PI) / 180;
             const x = 100 + 80 * Math.cos(radian - Math.PI / 2);
             const y = 100 + 80 * Math.sin(radian - Math.PI / 2);
-            
+
             return (
               <line
                 key={label}
-                x1="100"
-                y1="100"
-                x2={x}
-                y2={y}
-                stroke="#e5e7eb"
-                strokeWidth="1"
+                x1="100" y1="100" x2={x} y2={y}
+                stroke="var(--border)" strokeWidth="1"
               />
             );
           })}
-          
-          {/* 데이터 포인트들 */}
+
           {profileLabels.map((label, index) => {
             const value = profile[label.toLowerCase()] || 0;
             const angle = (index * 360) / profileLabels.length;
@@ -320,40 +267,33 @@ export default function AddLogPage() {
             const radius = 20 + (value / 5) * 60;
             const x = 100 + radius * Math.cos(radian - Math.PI / 2);
             const y = 100 + radius * Math.sin(radian - Math.PI / 2);
-            
+
             return (
               <circle
                 key={label}
-                cx={x}
-                cy={y}
-                r="3"
-                fill="#3b82f6"
+                cx={x} cy={y} r="3"
+                fill="var(--accent)"
                 onClick={() => {
                   const newValue = (value + 1) % 6;
                   onChange(label.toLowerCase(), newValue);
                 }}
-                className="cursor-pointer hover:r-4"
+                className="cursor-pointer hover:r-4 transition-all"
               />
             );
           })}
         </svg>
-        
-        {/* 레이블들 */}
+
         {profileLabels.map((label, index) => {
           const angle = (index * 360) / profileLabels.length;
           const radian = (angle * Math.PI) / 180;
           const x = 100 + 95 * Math.cos(radian - Math.PI / 2);
           const y = 100 + 95 * Math.sin(radian - Math.PI / 2);
-          
+
           return (
             <div
               key={label}
-              className="absolute text-xs font-medium text-gray-600"
-              style={{
-                left: x - 30,
-                top: y - 8,
-                transform: 'translate(-50%, -50%)'
-              }}
+              className="absolute text-xs font-medium text-foreground/70"
+              style={{ left: x, top: y, transform: 'translate(-50%, -50%)' }}
             >
               {label}
             </div>
@@ -363,7 +303,7 @@ export default function AddLogPage() {
     );
   };
 
-  const onSubmit = async (e) => {
+  const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
@@ -377,105 +317,65 @@ export default function AddLogPage() {
     }
 
     try {
-      if (isEditMode) {
-        // 편집 모드: 기존 로그 업데이트
-        const detailedMemo = `
-          타입: ${formData.type}
-          제품명: ${formData.productName}
-          증류소: ${formData.distillery}
-          색상: ${formData.color}
-          향 프로파일: ${JSON.stringify(formData.noseProfile)}
-          향 노트: ${formData.noseNotes}
-          맛 프로파일: ${JSON.stringify(formData.tasteProfile)}
-          맛 특성: ${Object.keys(formData.tasteCharacteristics).filter(k => formData.tasteCharacteristics[k]).join(', ')}
-          맛 노트: ${formData.tasteNotes}
-          피니시 길이: ${formData.finishLength}/10
-          피니시 노트: ${formData.finishNotes}
-          추가 메모: ${formData.memo}
-        `;
+      const detailedMemo = `
+타입: ${formData.type}
+제품명: ${formData.productName}
+증류소: ${formData.distillery}
+색상: ${formData.color}
+향 프로파일: ${JSON.stringify(formData.noseProfile)}
+향 노트: ${formData.noseNotes}
+맛 프로파일: ${JSON.stringify(formData.tasteProfile)}
+맛 특성: ${Object.keys(formData.tasteCharacteristics).filter(k => formData.tasteCharacteristics[k as keyof typeof formData.tasteCharacteristics]).join(', ')}
+맛 노트: ${formData.tasteNotes}
+피니시 길이: ${formData.finishLength}/10
+피니시 노트: ${formData.finishNotes}
+추가 메모: ${formData.memo}
+      `;
 
-        await axios.put(
-          `${API_BASE}/api/logs/${editLogId}`,
-          {
-            rating: formData.rating,
-            memo: detailedMemo,
-            location: formData.location
-          },
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
-        
-        setSuccess(true);
-        setTimeout(() => {
-          router.push('/my-logs');
-        }, 2000);
-      } else {
-        // 새로 추가 모드: 기존 로직
-        let whiskyId = null;
-        
-        // 선택된 위스키가 있는지 확인
-        const selectedWhisky = whiskies.find(w => w.nameKo === formData.productName);
-        
-        if (selectedWhisky) {
-          whiskyId = selectedWhisky.id;
-        } else if (formData.productName) {
-          // 새로운 위스키 생성
-          const tempWhisky = {
-            nameKo: formData.productName,
-            nameEn: formData.productName,
-            category: formData.type || '기타',
-            distillery: formData.distillery || '미지정 증류소'
-          };
-          
-          try {
-            const whiskyResponse = await axios.post(`${API_BASE}/api/whiskies`, tempWhisky);
-            whiskyId = whiskyResponse.data.id;
-          } catch (whiskyError) {
-            console.warn('위스키 생성 실패:', whiskyError);
-            setError('위스키 생성에 실패했습니다.');
-            setLoading(false);
-            return;
-          }
-        } else {
-          setError('제품명을 입력해주세요.');
+      let whiskyId = null;
+      const selectedWhisky = whiskies.find((w: any) => w.nameKo === formData.productName);
+
+      if (selectedWhisky) {
+        whiskyId = selectedWhisky.id;
+      } else if (formData.productName) {
+        const tempWhisky = {
+          nameKo: formData.productName, nameEn: formData.productName,
+          category: formData.type || '기타', distillery: formData.distillery || '미지정 증류소',
+          region: formData.region || '미지정 지역', age: formData.age || 'NAS',
+        };
+        try {
+          const whiskyResponse = await axios.post(`${API_BASE}/api/whiskies`, tempWhisky);
+          whiskyId = whiskyResponse.data.id;
+        } catch (whiskyError) {
+          console.warn('위스키 생성 실패:', whiskyError);
+          setError('위스키 생성에 실패했습니다.');
           setLoading(false);
           return;
         }
-        
-        // AI용 상세 메모 생성
-        const detailedMemo = `
-          타입: ${formData.type}
-          제품명: ${formData.productName}
-          증류소: ${formData.distillery}
-          색상: ${formData.color}
-          향 프로파일: ${JSON.stringify(formData.noseProfile)}
-          향 노트: ${formData.noseNotes}
-          맛 프로파일: ${JSON.stringify(formData.tasteProfile)}
-          맛 특성: ${Object.keys(formData.tasteCharacteristics).filter(k => formData.tasteCharacteristics[k]).join(', ')}
-          맛 노트: ${formData.tasteNotes}
-          피니시 길이: ${formData.finishLength}/10
-          피니시 노트: ${formData.finishNotes}
-          추가 메모: ${formData.memo}
-        `;
+      } else {
+        setError('제품명을 입력해주세요.');
+        setLoading(false);
+        return;
+      }
 
-        await axios.post(
-          `${API_BASE}/api/logs`,
-          { 
-            whiskyId,
-            rating: formData.rating, 
-            memo: detailedMemo, 
-            imageUrl: '', 
-            location: formData.location 
-          },
+      if (isEditMode) {
+        await axios.put(
+          `${API_BASE}/api/logs/${editLogId}`,
+          { rating: formData.rating, memo: detailedMemo, location: formData.location, whiskyId },
           { headers: { Authorization: `Bearer ${token}` } }
         );
-        
-        setSuccess(true);
-        setTimeout(() => {
-          router.push('/dashboard');
-        }, 2000);
+      } else {
+        await axios.post(
+          `${API_BASE}/api/logs`,
+          { whiskyId, rating: formData.rating, memo: detailedMemo, imageUrl: '', location: formData.location },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
       }
-      
-    } catch (err) {
+
+      setSuccess(true);
+      setTimeout(() => { router.push('/dashboard'); }, 2000);
+
+    } catch (err: any) {
       setError('저장에 실패했습니다: ' + (err.response?.data?.error || err.message));
     } finally {
       setLoading(false);
@@ -483,335 +383,300 @@ export default function AddLogPage() {
   };
 
   return (
-    <div className="min-h-screen bg-white">
-      {/* Header */}
-      <div className="bg-red-600 text-white py-4 px-6">
-        <div className="flex items-center justify-between max-w-6xl mx-auto">
-          <div className="flex items-center space-x-4">
-            <div className="w-8 h-8 bg-white rounded-full flex items-center justify-center">
-              <span className="text-red-600 font-bold text-sm">W</span>
-            </div>
-            <h1 className="text-2xl font-bold">{isEditMode ? '테이스팅 노트 수정' : '나만의 테이스팅 노트'}</h1>
-          </div>
-          <div className="flex items-center space-x-2">
-            <span className="text-lg">🍷</span>
-          </div>
-        </div>
-      </div>
+    <div className="min-h-screen bg-background">
+      <Header />
 
-      <form onSubmit={onSubmit} className="max-w-6xl mx-auto p-6">
-        {/* 디버깅 정보 */}
-        <div className="mb-4 p-4 bg-yellow-50 border border-yellow-200 rounded">
-          <h3 className="font-semibold text-yellow-800">디버깅 정보</h3>
-          <p className="text-sm text-yellow-700">위스키 개수: {whiskies.length}</p>
-          <p className="text-sm text-yellow-700">편집 모드: {isEditMode ? '예' : '아니오'}</p>
-          <p className="text-sm text-yellow-700">제품명: {formData.productName}</p>
-          <p className="text-sm text-yellow-700">국가: {formData.country}</p>
+      <main className="container mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
+        <div className="mb-12 space-y-2">
+          <h1 className="text-4xl font-serif font-bold text-foreground">새 시음 기록</h1>
+          <p className="text-foreground/60">The Cask 시음 경험 기록</p>
         </div>
-        {/* 기본 정보 */}
-        <div className="grid grid-cols-2 gap-6 mb-8">
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium mb-1 text-black">종류 (Type)</label>
-              <input
-                type="text"
-                value={formData.type}
-                onChange={(e) => handleInputChange('type', e.target.value)}
-                className="w-full border border-gray-300 rounded px-3 py-2 text-black"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1 text-black">제품명 (Product Name)</label>
+
+        <Card className="border-border/40 bg-card/50 backdrop-blur-sm">
+          <CardHeader>
+            <CardTitle className="text-2xl text-accent">시음 상세 정보</CardTitle>
+            <CardDescription>The Cask 시음 정보 입력</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={onSubmit} className="space-y-8">
+              {/* Basic Info */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <label htmlFor="type" className="text-sm font-medium text-foreground/90">종류 (Type)</label>
+                    <input
+                      id="type"
+                      type="text"
+                      value={formData.type}
+                      onChange={(e) => handleInputChange('type', e.target.value)}
+                      className="w-full px-4 py-3 bg-background/50 border border-border/50 rounded-lg text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-transparent transition-all"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="productName" className="text-sm font-medium text-foreground/90">제품명 (Product Name)</label>
+                    <select
+                      id="productName"
+                      value={formData.productName}
+                      onChange={(e) => handleWhiskySelect(e.target.value)}
+                      className="w-full px-4 py-3 bg-background/50 border border-border/50 rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-transparent transition-all"
+                    >
+                      <option value="">위스키를 선택하세요 ({whiskies.length}개 로드됨)</option>
+                      {whiskies.map((whisky: any) => (
+                        <option key={whisky.id} value={whisky.nameKo}>
+                          {whisky.nameKo} ({whisky.nameEn})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      onChange={(e) => handleInputChange('productName', e.target.value)}
+                      placeholder="또는 직접 입력"
+                      className="w-full px-4 py-3 bg-background/50 border border-border/50 rounded-lg text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-transparent transition-all text-sm"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="country" className="text-sm font-medium text-foreground/90">국가 (Country)</label>
+                    <input
+                      id="country"
+                      type="text"
+                      value={formData.country}
+                      onChange={(e) => handleInputChange('country', e.target.value)}
+                      className="w-full px-4 py-3 bg-background/50 border border-border/50 rounded-lg text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-transparent transition-all"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="alcoholContent" className="text-sm font-medium text-foreground/90">알콜도수 (Alcohol Content)</label>
+                    <input
+                      id="alcoholContent"
+                      type="text"
+                      value={formData.alcoholContent}
+                      onChange={(e) => handleInputChange('alcoholContent', e.target.value)}
+                      className="w-full px-4 py-3 bg-background/50 border border-border/50 rounded-lg text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-transparent transition-all"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="openingDate" className="text-sm font-medium text-foreground/90">개봉일 (Opening Date)</label>
+                    <input
+                      id="openingDate"
+                      type="date"
+                      value={formData.openingDate}
+                      onChange={(e) => handleInputChange('openingDate', e.target.value)}
+                      className="w-full px-4 py-3 bg-background/50 border border-border/50 rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-transparent transition-all"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <label htmlFor="distillery" className="text-sm font-medium text-foreground/90">증류소 (Distillery)</label>
+                    <input
+                      id="distillery"
+                      type="text"
+                      value={formData.distillery}
+                      onChange={(e) => handleInputChange('distillery', e.target.value)}
+                      className="w-full px-4 py-3 bg-background/50 border border-border/50 rounded-lg text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-transparent transition-all"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="region" className="text-sm font-medium text-foreground/90">지역 (Region)</label>
+                    <input
+                      id="region"
+                      type="text"
+                      value={formData.region}
+                      onChange={(e) => handleInputChange('region', e.target.value)}
+                      className="w-full px-4 py-3 bg-background/50 border border-border/50 rounded-lg text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-transparent transition-all"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="age" className="text-sm font-medium text-foreground/90">AGE or 등급</label>
+                    <input
+                      id="age"
+                      type="text"
+                      value={formData.age}
+                      onChange={(e) => handleInputChange('age', e.target.value)}
+                      className="w-full px-4 py-3 bg-background/50 border border-border/50 rounded-lg text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-transparent transition-all"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="tastingDate" className="text-sm font-medium text-foreground/90">시음일 (Tasting Date)</label>
+                    <input
+                      id="tastingDate"
+                      type="date"
+                      value={formData.tastingDate}
+                      onChange={(e) => handleInputChange('tastingDate', e.target.value)}
+                      className="w-full px-4 py-3 bg-background/50 border border-border/50 rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-transparent transition-all"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* RATING */}
               <div className="space-y-2">
-                <select
-                  value={formData.productName}
-                  onChange={(e) => handleWhiskySelect(e.target.value)}
-                  className="w-full border border-gray-300 rounded px-3 py-2 text-black"
-                >
-                  <option value="">위스키를 선택하세요 ({whiskies.length}개 로드됨)</option>
-                  {whiskies.map((whisky) => (
-                    <option key={whisky.id} value={whisky.nameKo}>
-                      {whisky.nameKo} ({whisky.nameEn})
-                    </option>
+                <label className="text-sm font-medium text-foreground/90">등급</label>
+                <div className="flex items-center space-x-2">{renderStars()}</div>
+              </div>
+
+              {/* COLOUR */}
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground/90 flex items-center gap-2">
+                  <span className="text-lg">🍷</span> COLOUR
+                </label>
+                <RadioGroup value={formData.color} onValueChange={(value) => handleInputChange('color', value)} className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-9 gap-2">
+                  {colorOptions.map((color) => (
+                    <div key={color} className="flex flex-col items-center space-y-1">
+                      <RadioGroupItem value={color} id={`color-${color}`} className="accent-accent" />
+                      <Label htmlFor={`color-${color}`} className="text-xs text-center">{color}</Label>
+                    </div>
                   ))}
-                </select>
-                <div className="text-sm text-gray-600">
-                  또는 직접 입력: 
-                  <input
-                    type="text"
-                    onChange={(e) => handleInputChange('productName', e.target.value)}
-                    className="ml-2 border border-gray-300 rounded px-2 py-1 text-black text-sm w-48"
-                    placeholder="새로운 위스키명"
+                </RadioGroup>
+              </div>
+
+              {/* NOSE */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div>
+                  <label className="text-sm font-medium text-foreground/90 flex items-center gap-2 mb-2 block">
+                    <span className="text-lg">👃</span> NOSE Profile
+                  </label>
+                  {renderProfileChart(formData.noseProfile, (field, value) => handleNestedChange('noseProfile', field, value))}
+                </div>
+                <div>
+                  <label htmlFor="noseNotes" className="text-sm font-medium text-foreground/90 mb-2 block">NOSE Notes</label>
+                  <textarea
+                    id="noseNotes"
+                    value={formData.noseNotes}
+                    onChange={(e) => handleInputChange('noseNotes', e.target.value)}
+                    rows={3}
+                    className="w-full px-4 py-3 bg-background/50 border border-border/50 rounded-lg text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-transparent transition-all resize-none"
+                    placeholder="향에 대한 자유로운 메모..."
                   />
                 </div>
               </div>
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1 text-black">국가 (Country)</label>
-              <input
-                type="text"
-                value={formData.country}
-                onChange={(e) => {
-                  console.log('Country input changed:', e.target.value);
-                  handleInputChange('country', e.target.value);
-                }}
-                className="w-full border border-gray-300 rounded px-3 py-2 text-black"
-                placeholder="국가를 입력하세요"
-              />
-              <div className="text-xs text-gray-500 mt-1">현재 값: {formData.country}</div>
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1 text-black">알콜도수 (Alcohol Content)</label>
-              <input
-                type="text"
-                value={formData.alcoholContent}
-                onChange={(e) => {
-                  console.log('Alcohol input changed:', e.target.value);
-                  handleInputChange('alcoholContent', e.target.value);
-                }}
-                className="w-full border border-gray-300 rounded px-3 py-2 text-black"
-                placeholder="알콜도수를 입력하세요"
-              />
-              <div className="text-xs text-gray-500 mt-1">현재 값: {formData.alcoholContent}</div>
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1 text-black">개봉일 (Opening Date)</label>
-              <input
-                type="date"
-                value={formData.openingDate}
-                onChange={(e) => handleInputChange('openingDate', e.target.value)}
-                className="w-full border border-gray-300 rounded px-3 py-2 text-black"
-              />
-            </div>
-          </div>
 
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium mb-1 text-black">증류소 (Distillery)</label>
-              <input
-                type="text"
-                value={formData.distillery}
-                onChange={(e) => handleInputChange('distillery', e.target.value)}
-                className="w-full border border-gray-300 rounded px-3 py-2 text-black"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1 text-black">지역 (Region)</label>
-              <input
-                type="text"
-                value={formData.region}
-                onChange={(e) => handleInputChange('region', e.target.value)}
-                className="w-full border border-gray-300 rounded px-3 py-2 text-black"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1 text-black">AGE or 등급</label>
-              <input
-                type="text"
-                value={formData.age}
-                onChange={(e) => handleInputChange('age', e.target.value)}
-                className="w-full border border-gray-300 rounded px-3 py-2 text-black"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1 text-black">시음일 (Tasting Date)</label>
-              <input
-                type="date"
-                value={formData.tastingDate}
-                onChange={(e) => handleInputChange('tastingDate', e.target.value)}
-                className="w-full border border-gray-300 rounded px-3 py-2 text-black"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* RATING */}
-        <div className="mb-8">
-          <div className="flex items-center space-x-2 mb-4">
-            <span className="font-medium text-black">RATING</span>
-            <div className="flex space-x-1">
-              {renderStars()}
-            </div>
-          </div>
-        </div>
-
-        {/* COLOUR */}
-        <div className="mb-8">
-          <div className="flex items-center space-x-2 mb-4">
-            <span className="text-lg">🍷</span>
-            <span className="font-medium text-black">COLOUR</span>
-          </div>
-          <div className="grid grid-cols-9 gap-2">
-            {colorOptions.map((color) => (
-              <label key={color} className="flex flex-col items-center space-y-1">
-                <input
-                  type="radio"
-                  name="color"
-                  value={color}
-                  checked={formData.color === color}
-                  onChange={(e) => handleInputChange('color', e.target.value)}
-                  className="w-4 h-4"
-                />
-                <span className="text-xs text-center text-black">{color}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-
-        {/* NOSE */}
-        <div className="mb-8">
-          <div className="flex items-center space-x-2 mb-4">
-            <span className="text-lg">👃</span>
-            <span className="font-medium text-black">NOSE</span>
-          </div>
-          <div className="grid grid-cols-2 gap-8">
-            <div>
-              {renderProfileChart(formData.noseProfile, (field, value) => 
-                handleNestedChange('noseProfile', field, value)
-              )}
-            </div>
-            <div>
-              <textarea
-                value={formData.noseNotes}
-                onChange={(e) => handleInputChange('noseNotes', e.target.value)}
-                rows={3}
-                className="w-full border border-gray-300 rounded px-3 py-2 text-black"
-                placeholder="향에 대한 자유로운 메모..."
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* TASTE */}
-        <div className="mb-8">
-          <div className="flex items-center space-x-2 mb-4">
-            <span className="text-lg">👅</span>
-            <span className="font-medium text-black">TASTE</span>
-          </div>
-          <div className="grid grid-cols-2 gap-8">
-            <div>
-              {renderProfileChart(formData.tasteProfile, (field, value) => 
-                handleNestedChange('tasteProfile', field, value)
-              )}
-            </div>
-            <div>
-              <div className="grid grid-cols-3 gap-2 mb-4">
-                {tasteCharacteristics.map((char) => (
-                  <label key={char} className="flex items-center space-x-1">
-                    <input
-                      type="checkbox"
-                      checked={formData.tasteCharacteristics[char.toLowerCase()]}
-                      onChange={(e) => handleNestedChange('tasteCharacteristics', char.toLowerCase(), e.target.checked)}
-                      className="w-4 h-4"
-                    />
-                    <span className="text-sm text-black">{char}</span>
+              {/* TASTE */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div>
+                  <label className="text-sm font-medium text-foreground/90 flex items-center gap-2 mb-2 block">
+                    <span className="text-lg">👅</span> TASTE Profile
                   </label>
-                ))}
+                  {renderProfileChart(formData.tasteProfile, (field, value) => handleNestedChange('tasteProfile', field, value))}
+                  <div className="mt-4">
+                    <label className="text-sm font-medium text-foreground/90 mb-2 block">TASTE Characteristics</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {tasteCharacteristics.map((char) => (
+                        <div key={char} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`taste-char-${char}`}
+                            checked={formData.tasteCharacteristics[char.toLowerCase() as keyof typeof formData.tasteCharacteristics]}
+                            onCheckedChange={(checked) => handleNestedChange('tasteCharacteristics', char.toLowerCase(), checked)}
+                          />
+                          <Label htmlFor={`taste-char-${char}`}>{char}</Label>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="tasteNotes" className="text-sm font-medium text-foreground/90 mb-2 block">TASTE Notes</label>
+                  <textarea
+                    id="tasteNotes"
+                    value={formData.tasteNotes}
+                    onChange={(e) => handleInputChange('tasteNotes', e.target.value)}
+                    rows={3}
+                    className="w-full px-4 py-3 bg-background/50 border border-border/50 rounded-lg text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-transparent transition-all resize-none"
+                    placeholder="맛에 대한 자유로운 메모..."
+                  />
+                </div>
               </div>
-              <textarea
-                value={formData.tasteNotes}
-                onChange={(e) => handleInputChange('tasteNotes', e.target.value)}
-                rows={3}
-                className="w-full border border-gray-300 rounded px-3 py-2 text-black"
-                placeholder="맛에 대한 자유로운 메모..."
-              />
-            </div>
-          </div>
-        </div>
 
-        {/* FINISH */}
-        <div className="mb-8">
-          <div className="flex items-center space-x-2 mb-4">
-            <span className="text-lg">🍷</span>
-            <span className="font-medium text-black">FINISH</span>
-          </div>
-          <div className="space-y-4">
-            <div>
-              <span className="font-medium mr-4 text-black">LENGTH</span>
-              <span className="text-sm mr-2 text-black">SHORT</span>
-              <input
-                type="range"
-                min="0"
-                max="10"
-                value={formData.finishLength}
-                onChange={(e) => handleInputChange('finishLength', parseInt(e.target.value))}
-                className="w-32"
-              />
-              <span className="text-sm ml-2 text-black">LONG</span>
-              <span className="ml-4 text-sm text-black">({formData.finishLength}/10)</span>
-            </div>
-            <textarea
-              value={formData.finishNotes}
-              onChange={(e) => handleInputChange('finishNotes', e.target.value)}
-              rows={2}
-              className="w-full border border-gray-300 rounded px-3 py-2 text-black"
-              placeholder="피니시에 대한 자유로운 메모..."
-            />
-          </div>
-        </div>
+              {/* FINISH */}
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground/90 flex items-center gap-2">
+                  <span className="text-lg">🏁</span> FINISH
+                </label>
+                <div className="space-y-4">
+                  <div>
+                    <label htmlFor="finishLength" className="block mb-1 text-sm text-foreground/80">
+                      LENGTH: <span className="font-normal text-muted-foreground">{formData.finishLength}/10</span>
+                    </label>
+                    <Slider
+                      id="finishLength"
+                      min={0} max={10} step={1}
+                      value={[formData.finishLength]}
+                      onValueChange={(value) => handleInputChange('finishLength', value[0])}
+                      className="w-full"
+                    />
+                  </div>
+                  <textarea
+                    id="finishNotes"
+                    value={formData.finishNotes}
+                    onChange={(e) => handleInputChange('finishNotes', e.target.value)}
+                    rows={2}
+                    className="w-full px-4 py-3 bg-background/50 border border-border/50 rounded-lg text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-transparent transition-all resize-none"
+                    placeholder="피니시에 대한 자유로운 메모..."
+                  />
+                </div>
+              </div>
 
-        {/* 추가 정보 */}
-        <div className="mb-8">
-          <div className="grid grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-medium mb-1 text-black">시음 장소</label>
-              <input
-                type="text"
-                value={formData.location}
-                onChange={(e) => handleInputChange('location', e.target.value)}
-                className="w-full border border-gray-300 rounded px-3 py-2 text-black"
-                placeholder="집, 바, 레스토랑 등"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1 text-black">전체 메모</label>
-              <textarea
-                value={formData.memo}
-                onChange={(e) => handleInputChange('memo', e.target.value)}
-                rows={3}
-                className="w-full border border-gray-300 rounded px-3 py-2 text-black"
-                placeholder="전체적인 느낌이나 특별한 기억 등..."
-              />
-            </div>
-          </div>
-        </div>
+              {/* Additional Info */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <label htmlFor="location" className="text-sm font-medium text-foreground/90">시음 장소</label>
+                  <input
+                    id="location"
+                    type="text"
+                    value={formData.location}
+                    onChange={(e) => handleInputChange('location', e.target.value)}
+                    className="w-full px-4 py-3 bg-background/50 border border-border/50 rounded-lg text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-transparent transition-all"
+                    placeholder="집, 바, 레스토랑 등"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="memo" className="text-sm font-medium text-foreground/90">전체 메모</label>
+                  <textarea
+                    id="memo"
+                    value={formData.memo}
+                    onChange={(e) => handleInputChange('memo', e.target.value)}
+                    rows={3}
+                    className="w-full px-4 py-3 bg-background/50 border border-border/50 rounded-lg text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-transparent transition-all resize-none"
+                    placeholder="전체적인 느낌이나 특별한 기억 등..."
+                  />
+                </div>
+              </div>
 
-        {/* 제출 버튼 */}
-        <div className="flex justify-center space-x-4">
-          <button
-            type="button"
-            onClick={() => router.push('/dashboard')}
-            className="px-6 py-3 border border-gray-300 rounded-lg hover:bg-gray-50"
-          >
-            취소
-          </button>
-          <button
-            type="submit"
-            disabled={loading}
-            className="px-8 py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:bg-gray-400"
-          >
-            {loading ? '저장 중...' : (isEditMode ? '수정 완료' : '테이스팅 노트 저장')}
-          </button>
-        </div>
+              {error && (
+                <div className="bg-destructive/20 border border-destructive/50 text-destructive-foreground px-4 py-3 rounded text-center">
+                  {error}
+                </div>
+              )}
 
-        {/* 에러/성공 메시지 */}
-        {error && (
-          <div className="mt-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded text-center">
-            {error}
-          </div>
-        )}
-        
-        {success && (
-          <div className="mt-4 bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded text-center">
-            테이스팅 노트가 성공적으로 저장되었습니다! 대시보드로 이동합니다...
-          </div>
-        )}
-      </form>
+              {success && (
+                <div className="bg-primary/20 border border-primary/50 text-primary-foreground px-4 py-3 rounded text-center">
+                  시음 기록이 성공적으로 저장되었습니다! 대시보드로 이동합니다...
+                </div>
+              )}
 
-      {/* Footer */}
-      <div className="bg-gray-100 py-4 text-center">
-        <p className="text-sm text-gray-500">https://blog.naver.com/sungdays</p>
-      </div>
+              <div className="flex gap-3 pt-6">
+                <Button
+                  type="submit"
+                  disabled={loading}
+                  className="flex-1 bg-accent hover:bg-accent/90 text-accent-foreground font-semibold h-12"
+                >
+                  {loading ? '저장 중...' : (isEditMode ? '수정 완료' : '시음 저장')}
+                </Button>
+                <Link href="/my-logs" className="flex-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full h-12 border-border/50 text-foreground hover:bg-card/50"
+                  >
+                    취소
+                  </Button>
+                </Link>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      </main>
     </div>
-  );
+  )
 }

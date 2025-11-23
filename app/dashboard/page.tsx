@@ -3,16 +3,20 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Header } from '@/components/header'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import Link from 'next/link'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '';
 
-export default function Dashboard() {
+export default function DashboardPage() {
   const [user, setUser] = useState(null);
   const [whiskies, setWhiskies] = useState([]);
   const [recentLogs, setRecentLogs] = useState([]);
   const [stats, setStats] = useState({ totalLogs: 0, avgRating: 0, uniqueWhiskies: 0 });
   const [loading, setLoading] = useState(true);
-  const [selectedLog, setSelectedLog] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResult, setSearchResult] = useState(null);
   const [searching, setSearching] = useState(false);
@@ -25,7 +29,6 @@ export default function Dashboard() {
       return;
     }
 
-    // 사용자 정보 디코딩 (간단한 방법)
     try {
       const payload = JSON.parse(atob(token.split('.')[1]));
       setUser({ email: payload.email });
@@ -33,7 +36,6 @@ export default function Dashboard() {
       console.error('토큰 디코딩 실패:', e);
     }
 
-    // 데이터 로드
     loadData();
   }, [router]);
 
@@ -48,7 +50,7 @@ export default function Dashboard() {
   const loadWhiskies = async () => {
     try {
       const { data } = await axios.get(`${API_BASE}/api/whiskies`);
-      setWhiskies(data.slice(0, 6)); // 최신 6개만
+      setWhiskies(data.slice(0, 6));
     } catch (error) {
       console.error('위스키 로드 실패:', error);
     }
@@ -61,9 +63,8 @@ export default function Dashboard() {
         headers: { Authorization: `Bearer ${token}` }
       });
       
-      setRecentLogs(data.slice(0, 5)); // 최근 5개만
+      setRecentLogs(data.slice(0, 5));
       
-      // 통계 계산
       const totalLogs = data.length;
       const avgRating = totalLogs > 0 ? data.reduce((sum, log) => sum + log.rating, 0) / totalLogs : 0;
       const uniqueWhiskies = new Set(data.map(log => log.whiskyId)).size;
@@ -78,9 +79,90 @@ export default function Dashboard() {
     }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    router.push('/');
+  const parseMemoForDisplay = (memo: string): Array<{ label: string; value: string }> => {
+    if (!memo) return [];
+    
+    const lines = memo.split('\n').filter(line => line.trim());
+    const displayInfo: Array<{ label: string; value: string }> = [];
+    
+    lines.forEach(line => {
+      if (line.includes('타입:')) {
+        const type = line.split('타입:')[1]?.trim();
+        if (type) displayInfo.push({ label: '타입', value: type });
+      }
+      if (line.includes('색상:')) {
+        const color = line.split('색상:')[1]?.trim();
+        if (color) displayInfo.push({ label: '색상', value: color });
+      }
+      if (line.includes('향 노트:')) {
+        const noseNotes = line.split('향 노트:')[1]?.trim();
+        if (noseNotes) displayInfo.push({ label: '향 노트', value: noseNotes });
+      }
+      if (line.includes('맛 노트:')) {
+        const tasteNotes = line.split('맛 노트:')[1]?.trim();
+        if (tasteNotes) displayInfo.push({ label: '맛 노트', value: tasteNotes });
+      }
+    });
+    
+    return displayInfo;
+  };
+
+  const parseProfileData = (memo: string) => {
+    if (!memo) return { noseProfile: null, tasteProfile: null };
+    
+    const lines = memo.split('\n').filter(line => line.trim());
+    let noseProfile = null;
+    let tasteProfile = null;
+    
+    lines.forEach(line => {
+      if (line.includes('향 프로파일:')) {
+        try {
+          const profileStr = line.split('향 프로파일:')[1]?.trim();
+          if (profileStr) {
+            noseProfile = JSON.parse(profileStr);
+          }
+        } catch (e) {
+          console.warn('향 프로파일 파싱 실패:', e);
+        }
+      }
+      if (line.includes('맛 프로파일:')) {
+        try {
+          const profileStr = line.split('맛 프로파일:')[1]?.trim();
+          if (profileStr) {
+            tasteProfile = JSON.parse(profileStr);
+          }
+        } catch (e) {
+          console.warn('맛 프로파일 파싱 실패:', e);
+        }
+      }
+    });
+    
+    return { noseProfile, tasteProfile };
+  };
+
+  const renderProfileTags = (profile: any): React.ReactNode[] | null => {
+    if (!profile) return null;
+    
+    const tags: React.ReactNode[] = [];
+    Object.entries(profile).forEach(([key, value]) => {
+      if (value && typeof value === 'number' && value > 0) {
+        const label = key.charAt(0).toUpperCase() + key.slice(1);
+        tags.push(
+          <span 
+            key={key}
+            className={`inline-block px-2 py-1 rounded-full text-xs font-medium ${
+              value >= 4 ? 'bg-accent/20 text-accent border border-accent/30' :
+              value >= 2 ? 'bg-primary/20 text-primary-foreground border border-primary/30' :
+              'bg-muted/20 text-muted-foreground border border-border/50'
+            }`}
+          >
+            {label} {value}
+          </span>
+        );
+      }
+    });
+    
+    return tags.length > 0 ? tags : null;
   };
 
   const handleSearch = async (e) => {
@@ -117,417 +199,244 @@ export default function Dashboard() {
     );
   }
 
+  const dashboardStats = [
+    { label: '총 시음', value: stats.totalLogs, icon: '📝' },
+    { label: '평균 등급', value: stats.avgRating, icon: '⭐' },
+    { label: '양조장', value: stats.uniqueWhiskies, icon: '🏭' },
+  ];
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm border-b">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center py-4">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">Whisky Diary</h1>
-              <p className="text-sm text-gray-500">안녕하세요, {user?.email}님!</p>
-            </div>
-            <div className="flex space-x-4">
-              <button
-                onClick={() => router.push('/my-logs')}
-                className="bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 transition"
-              >
-                내 기록
-              </button>
-              <button
-                onClick={() => router.push('/whiskies')}
-                className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition"
-              >
-                위스키 탐색
-              </button>
-              <button
-                onClick={() => router.push('/add-log')}
-                className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition"
-              >
-                시음 기록
-              </button>
-              <button
-                onClick={handleLogout}
-                className="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 transition"
-              >
-                로그아웃
-              </button>
-            </div>
+    <div className="min-h-screen bg-background">
+      <Header />
+      
+      <main className="container mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
+        {/* Welcome Section */}
+        <div className="mb-12 space-y-2">
+          <h1 className="text-4xl font-serif font-bold text-foreground">The Cask 시음 기록</h1>
+          <p className="text-foreground/60">The Cask 발견 및 경험 탐색</p>
+        </div>
+
+        {/* Stats Grid */}
+        <div className="mb-12">
+          <div className="grid gap-4 md:grid-cols-3">
+            {dashboardStats.map((stat, idx) => (
+              <Card key={idx} className="border-border/40 bg-card/50 backdrop-blur-sm hover:bg-card/70 transition-all duration-300 hover:border-border/60">
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-sm font-medium text-foreground/70 uppercase tracking-wide">
+                      {stat.label}
+                    </CardTitle>
+                    <span className="text-3xl opacity-70">{stat.icon}</span>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="text-3xl font-serif font-bold text-accent">{stat.value}</div>
+                </CardContent>
+              </Card>
+            ))}
           </div>
         </div>
-      </header>
 
-      {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* AI 위스키 검색 */}
-        <div className="bg-white rounded-lg shadow p-6 mb-8">
-          <h2 className="text-xl font-semibold mb-4 text-gray-900">🔍 AI 위스키 검색</h2>
-          <form onSubmit={handleSearch} className="flex gap-3">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="위스키 이름을 입력하세요 (예: 맥켈란 18년, 라프로익 10년)"
-              className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              disabled={searching}
-            />
-            <button
-              type="submit"
-              disabled={searching}
-              className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition disabled:bg-gray-400 disabled:cursor-not-allowed"
-            >
-              {searching ? '검색 중...' : '검색'}
-            </button>
-          </form>
+        {/* Content Tabs */}
+        <Tabs defaultValue="recent" className="mb-8">
+          <TabsList className="grid w-full max-w-sm grid-cols-2 bg-card/50 border border-border/40">
+            <TabsTrigger value="recent" className="data-[state=active]:bg-accent/20 data-[state=active]:text-accent">최근 시음</TabsTrigger>
+            <TabsTrigger value="search" className="data-[state=active]:bg-accent/20 data-[state=active]:text-accent">AI 검색</TabsTrigger>
+          </TabsList>
 
-          {/* 검색 결과 */}
-          {searchResult && (
-            <div className="mt-6 border-t pt-6">
-              <div className="bg-gradient-to-r from-amber-50 to-orange-50 p-6 rounded-lg">
-                {/* 기본 정보 */}
-                <div className="mb-6">
-                  <h3 className="text-2xl font-bold text-gray-900 mb-2">{searchResult.name}</h3>
-                  <div className="flex flex-wrap gap-2 mb-4">
-                    <span className="px-3 py-1 bg-amber-200 text-amber-900 rounded-full text-sm font-medium">
-                      {searchResult.distillery}
-                    </span>
-                    <span className="px-3 py-1 bg-blue-200 text-blue-900 rounded-full text-sm font-medium">
-                      {searchResult.category}
-                    </span>
-                    <span className="px-3 py-1 bg-green-200 text-green-900 rounded-full text-sm font-medium">
-                      {searchResult.region}
-                    </span>
-                    {searchResult.age && (
-                      <span className="px-3 py-1 bg-purple-200 text-purple-900 rounded-full text-sm font-medium">
-                        {searchResult.age}
-                      </span>
-                    )}
-                    {searchResult.abv && (
-                      <span className="px-3 py-1 bg-red-200 text-red-900 rounded-full text-sm font-medium">
-                        ABV: {searchResult.abv}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* 설명 */}
-                {searchResult.description && (
-                  <div className="mb-6">
-                    <h4 className="text-lg font-semibold text-gray-900 mb-2">📖 설명</h4>
-                    <p className="text-gray-700 whitespace-pre-line leading-relaxed">
-                      {searchResult.description}
-                    </p>
-                  </div>
-                )}
-
-                {/* 테이스팅 노트 */}
-                {searchResult.tastingNotes && (
-                  <div className="mb-6 bg-white p-4 rounded-lg">
-                    <h4 className="text-lg font-semibold text-gray-900 mb-3">🥃 테이스팅 노트</h4>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <span className="font-medium text-gray-900">색상:</span>
-                        <p className="text-gray-700 mt-1">{searchResult.tastingNotes.color}</p>
+          {/* Recent Tastings Tab */}
+          <TabsContent value="recent" className="space-y-4 mt-6">
+            <div className="grid gap-4 md:grid-cols-1 lg:grid-cols-2">
+              {recentLogs.map((log) => (
+                <Card 
+                  key={log.id} 
+                  className="border-border/40 bg-card/50 backdrop-blur-sm hover:bg-card/70 hover:border-accent/40 transition-all duration-300 group"
+                >
+                  <CardHeader>
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="space-y-1 flex-1">
+                        <CardTitle className="text-lg text-accent group-hover:text-accent/90 transition-colors">{log.whisky?.nameKo || '미지정 위스키'}</CardTitle>
+                        <CardDescription className="text-foreground/60">{log.whisky?.nameEn || 'Unknown Whisky'}</CardDescription>
                       </div>
-                      <div>
-                        <span className="font-medium text-gray-900">향 (Nose):</span>
-                        <p className="text-gray-700 mt-1">{searchResult.tastingNotes.nose}</p>
-                      </div>
-                      <div>
-                        <span className="font-medium text-gray-900">맛 (Palate):</span>
-                        <p className="text-gray-700 mt-1">{searchResult.tastingNotes.palate}</p>
-                      </div>
-                      <div>
-                        <span className="font-medium text-gray-900">피니시 (Finish):</span>
-                        <p className="text-gray-700 mt-1">{searchResult.tastingNotes.finish}</p>
+                      <div className="text-right flex-shrink-0">
+                        <div className="text-2xl mb-1">⭐</div>
+                        <div className="text-sm font-semibold text-accent">{log.rating}</div>
                       </div>
                     </div>
-                  </div>
-                )}
-
-                {/* 특징 */}
-                {searchResult.characteristics && searchResult.characteristics.length > 0 && (
-                  <div className="mb-6">
-                    <h4 className="text-lg font-semibold text-gray-900 mb-2">✨ 주요 특징</h4>
-                    <div className="flex flex-wrap gap-2">
-                      {searchResult.characteristics.map((char, idx) => (
-                        <span key={idx} className="px-3 py-1 bg-indigo-100 text-indigo-800 rounded-full text-sm">
-                          {char}
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {/* Whisky Info */}
+                    {log.whisky && (
+                      <div className="flex items-center gap-2 text-xs text-foreground/70">
+                        <span className="inline-block px-2 py-1 bg-background/50 border border-border/50 rounded text-xs font-medium text-accent">
+                          {log.whisky.category} · {log.whisky.distillery}
                         </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* 페어링 추천 */}
-                  {searchResult.pairings && searchResult.pairings.length > 0 && (
-                    <div>
-                      <h4 className="text-lg font-semibold text-gray-900 mb-2">🍽️ 추천 페어링</h4>
-                      <ul className="list-disc list-inside space-y-1 text-gray-700">
-                        {searchResult.pairings.map((pairing, idx) => (
-                          <li key={idx}>{pairing}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {/* 비슷한 위스키 */}
-                  {searchResult.recommendations && searchResult.recommendations.length > 0 && (
-                    <div>
-                      <h4 className="text-lg font-semibold text-gray-900 mb-2">🔄 비슷한 위스키</h4>
-                      <ul className="list-disc list-inside space-y-1 text-gray-700">
-                        {searchResult.recommendations.map((rec, idx) => (
-                          <li key={idx}>{rec}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-
-                {/* 가격대 */}
-                {searchResult.priceRange && (
-                  <div className="mt-6 pt-4 border-t border-amber-200">
-                    <span className="font-medium text-gray-900">💰 가격대:</span>
-                    <span className="ml-2 text-gray-700">{searchResult.priceRange}</span>
-                  </div>
-                )}
-
-                {/* 역사 */}
-                {searchResult.history && (
-                  <div className="mt-4">
-                    <h4 className="text-lg font-semibold text-gray-900 mb-2">📜 역사</h4>
-                    <p className="text-gray-700 leading-relaxed">{searchResult.history}</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Quick Stats */}
-          <div className="lg:col-span-2">
-            <div className="bg-white rounded-lg shadow p-6">
-              <h2 className="text-xl font-semibold mb-4 text-gray-900">내 위스키 컬렉션</h2>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                <div className="text-center p-4 bg-blue-50 rounded-lg">
-                  <div className="text-2xl font-bold text-blue-600">{stats.uniqueWhiskies}</div>
-                  <div className="text-sm text-gray-900">시음한 위스키</div>
-                </div>
-                <div className="text-center p-4 bg-green-50 rounded-lg">
-                  <div className="text-2xl font-bold text-green-600">{stats.avgRating}</div>
-                  <div className="text-sm text-gray-900">평균 평점</div>
-                </div>
-                <div className="text-center p-4 bg-purple-50 rounded-lg">
-                  <div className="text-2xl font-bold text-purple-600">{stats.totalLogs}</div>
-                  <div className="text-sm text-gray-900">총 기록</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Recent Activity */}
-          <div className="bg-white rounded-lg shadow p-6">
-            <h2 className="text-xl font-semibold mb-4 text-gray-900">최근 활동</h2>
-            <div className="space-y-3">
-              {recentLogs.length === 0 ? (
-                <div className="text-center text-gray-700 py-8">
-                  <p>아직 기록이 없습니다</p>
-                  <button
-                    onClick={() => router.push('/add-log')}
-                    className="mt-2 text-blue-600 hover:text-blue-700"
-                  >
-                    첫 기록 작성하기
-                  </button>
-                </div>
-              ) : (
-                recentLogs.map((log) => (
-                  <div 
-                    key={log.id} 
-                    className="border-b pb-3 last:border-b-0 cursor-pointer hover:bg-gray-50 p-2 rounded transition"
-                    onClick={() => setSelectedLog(log)}
-                  >
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <h4 className="font-medium text-gray-900">
-                          {log.whisky?.nameKo || '미지정 위스키'}
-                        </h4>
-                        <p className="text-sm text-gray-900">
-                          {log.whisky?.nameEn || 'Unknown Whisky'}
-                        </p>
-                        <p className="text-xs text-gray-700 mt-1">
-                          {new Date(log.createdAt).toLocaleDateString()}
-                        </p>
                       </div>
-                      <div className="flex items-center space-x-1">
-                        {[...Array(5)].map((_, i) => (
-                          <span
-                            key={i}
-                            className={`text-lg ${
-                              i < log.rating ? 'text-yellow-400' : 'text-gray-300'
-                            }`}
-                          >
-                            ★
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    {log.memo && (
-                      <p className="text-sm text-gray-800 mt-2 line-clamp-2">
-                        {log.memo.length > 100 
-                          ? log.memo.substring(0, 100) + '...' 
-                          : log.memo
-                        }
-                      </p>
                     )}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
 
-        {/* Popular Whiskies */}
-        <div className="mt-8 bg-white rounded-lg shadow p-6">
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-xl font-semibold text-gray-900">인기 위스키</h2>
-            <button
-              onClick={() => router.push('/whiskies')}
-              className="text-blue-600 hover:text-blue-700"
-            >
-              모두 보기 →
-            </button>
-          </div>
-          
-          {whiskies.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {whiskies.map((whisky) => (
-                <div key={whisky.id} className="border rounded-lg p-4 hover:shadow-md transition">
-                  <div className="text-sm text-gray-900 mb-1">{whisky.category} · {whisky.distillery}</div>
-                  <h3 className="font-semibold text-lg text-gray-900">{whisky.nameKo}</h3>
-                  <p className="text-gray-900">{whisky.nameEn}</p>
-                  <button
-                    onClick={() => router.push(`/whisky/${whisky.id}`)}
-                    className="mt-3 text-blue-600 hover:text-blue-700 text-sm"
-                  >
-                    상세 보기 →
-                  </button>
-                </div>
+                    {/* Parsed Memo Details - 간결하게 */}
+                    {log.memo && (
+                      <div className="space-y-2">
+                        <div className="space-y-1.5">
+                          {parseMemoForDisplay(log.memo).slice(0, 3).map((item, index) => (
+                            <div key={index} className="flex items-start space-x-2">
+                              <span className="text-xs font-medium bg-accent/10 text-accent px-2 py-0.5 rounded border border-accent/30">
+                                {item.label}
+                              </span>
+                              <span className="text-xs text-foreground/70 flex-1 line-clamp-1">
+                                {item.value.length > 40 
+                                  ? item.value.substring(0, 40) + '...' 
+                                  : item.value
+                                }
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                        
+                        {/* 간단한 프로파일 태그 (최대 3개만) */}
+                        {(() => {
+                          const { noseProfile } = parseProfileData(log.memo);
+                          if (noseProfile && renderProfileTags(noseProfile)) {
+                            const tags = renderProfileTags(noseProfile);
+                            if (tags && tags.length > 0) {
+                              return (
+                                <div className="flex flex-wrap gap-1">
+                                  {tags.slice(0, 3)}
+                                </div>
+                              );
+                            }
+                          }
+                          return null;
+                        })()}
+                      </div>
+                    )}
+
+                    {/* Location */}
+                    {log.location && (
+                      <p className="text-xs text-foreground/60">📍 {log.location}</p>
+                    )}
+
+                    <div className="flex items-center justify-between text-xs pt-2 border-t border-border/30">
+                      <span className="text-muted-foreground">{new Date(log.createdAt).toLocaleDateString()}</span>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          router.push(`/add-log?logId=${log.id}`);
+                        }}
+                        className="text-accent/60 hover:text-accent transition-colors cursor-pointer"
+                      >
+                        자세히 보기 →
+                      </button>
+                    </div>
+                  </CardContent>
+                </Card>
               ))}
             </div>
-          ) : (
-            <div className="text-center py-8 text-gray-700">
-              <p>위스키 데이터가 없습니다</p>
-              <p className="text-sm mt-1 text-gray-600">관리자에게 문의하세요</p>
-            </div>
-          )}
+            <Link href="/my-logs" className="block">
+              <Button variant="outline" className="w-full border-border/50 text-foreground hover:bg-card/50">
+                모든 시음 기록 보기
+              </Button>
+            </Link>
+          </TabsContent>
+
+          {/* AI Search Tab */}
+          <TabsContent value="search" className="space-y-4 mt-6">
+            <Card className="border-border/40 bg-card/50 backdrop-blur-sm">
+              <CardHeader>
+                <CardTitle className="text-accent">The Cask 검색</CardTitle>
+                <CardDescription>The Cask를 찾고 AI 기반 인사이트 얻기</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <form onSubmit={handleSearch} className="space-y-2">
+                  <label className="text-sm font-medium text-foreground/80">The Cask 검색</label>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="The Cask 이름, 지역 또는 풍미 프로필 입력..."
+                    className="w-full px-4 py-3 bg-background/50 border border-border/50 rounded-lg text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-transparent transition-all"
+                    disabled={searching}
+                  />
+                  <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground font-semibold" disabled={searching}>
+                    {searching ? '검색 중...' : '검색 및 인사이트 얻기'}
+                  </Button>
+                </form>
+                {searchResult && (
+                  <div className="mt-6 border-t border-border/40 pt-6 space-y-4">
+                    <h3 className="text-xl font-bold text-foreground">{searchResult.name}</h3>
+                    <div className="flex flex-wrap gap-2">
+                      <span className="px-3 py-1 bg-secondary text-secondary-foreground rounded-full text-sm">{searchResult.distillery}</span>
+                      <span className="px-3 py-1 bg-secondary text-secondary-foreground rounded-full text-sm">{searchResult.category}</span>
+                      <span className="px-3 py-1 bg-secondary text-secondary-foreground rounded-full text-sm">{searchResult.region}</span>
+                      {searchResult.age && <span className="px-3 py-1 bg-secondary text-secondary-foreground rounded-full text-sm">{searchResult.age}</span>}
+                      {searchResult.abv && <span className="px-3 py-1 bg-secondary text-secondary-foreground rounded-full text-sm">ABV: {searchResult.abv}</span>}
+                    </div>
+                    <p className="text-foreground/70 whitespace-pre-line">{searchResult.description}</p>
+                    {searchResult.tastingNotes && (
+                      <div className="grid grid-cols-2 gap-4 text-sm text-foreground/80">
+                        <div><span className="font-semibold">Color:</span> {searchResult.tastingNotes.color}</div>
+                        <div><span className="font-semibold">Nose:</span> {searchResult.tastingNotes.nose}</div>
+                        <div><span className="font-semibold">Palate:</span> {searchResult.tastingNotes.palate}</div>
+                        <div><span className="font-semibold">Finish:</span> {searchResult.tastingNotes.finish}</div>
+                      </div>
+                    )}
+                    {searchResult.characteristics && searchResult.characteristics.length > 0 && (
+                      <div>
+                        <h4 className="font-semibold text-foreground/90 mb-2">Characteristics:</h4>
+                        <div className="flex flex-wrap gap-2">
+                          {searchResult.characteristics.map((char, idx) => (
+                            <span key={idx} className="px-3 py-1 bg-accent/20 text-accent rounded-full text-xs">{char}</span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {searchResult.pairings && searchResult.pairings.length > 0 && (
+                      <div>
+                        <h4 className="font-semibold text-foreground/90 mb-2">Pairings:</h4>
+                        <ul className="list-disc list-inside text-sm text-foreground/70">
+                          {searchResult.pairings.map((pairing, idx) => <li key={idx}>{pairing}</li>)}
+                        </ul>
+                      </div>
+                    )}
+                    {searchResult.recommendations && searchResult.recommendations.length > 0 && (
+                      <div>
+                        <h4 className="font-semibold text-foreground/90 mb-2">Similar Whiskies:</h4>
+                        <ul className="list-disc list-inside text-sm text-foreground/70">
+                          {searchResult.recommendations.map((rec, idx) => <li key={idx}>{rec}</li>)}
+                        </ul>
+                      </div>
+                    )}
+                    {searchResult.priceRange && <p className="text-sm text-foreground/70"><span className="font-semibold">Price Range:</span> {searchResult.priceRange}</p>}
+                    {searchResult.history && <p className="text-sm text-foreground/70"><span className="font-semibold">History:</span> {searchResult.history}</p>}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+
+        {/* Quick Actions */}
+        <div className="grid gap-4 md:grid-cols-3">
+          <Link href="/add-log" className="block">
+            <Button variant="outline" className="w-full h-12 border-border/50 hover:bg-accent/10 hover:border-accent/50 group">
+              <span className="text-lg mr-2">📝</span>
+              <span className="text-foreground/80 group-hover:text-accent transition-colors">새 시음 기록</span>
+            </Button>
+          </Link>
+          <Link href="/my-logs" className="block">
+            <Button variant="outline" className="w-full h-12 border-border/50 hover:bg-accent/10 hover:border-accent/50 group">
+              <span className="text-lg mr-2">📚</span>
+              <span className="text-foreground/80 group-hover:text-accent transition-colors">나의 컬렉션</span>
+            </Button>
+          </Link>
+          <Link href="/whiskies" className="block">
+            <Button variant="outline" className="w-full h-12 border-border/50 hover:bg-accent/10 hover:border-accent/50 group">
+              <span className="text-lg mr-2">🌍</span>
+              <span className="text-foreground/80 group-hover:text-accent transition-colors">탐색</span>
+            </Button>
+          </Link>
         </div>
       </main>
-
-      {/* Log Detail Modal */}
-      {selectedLog && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="p-6">
-              {/* Header */}
-              <div className="flex justify-between items-start mb-6">
-                <div>
-                  <h2 className="text-2xl font-bold text-gray-900">
-                    {selectedLog.whisky?.nameKo || '미지정 위스키'}
-                  </h2>
-                  <p className="text-gray-600">
-                    {selectedLog.whisky?.nameEn || 'Unknown Whisky'}
-                  </p>
-                  <p className="text-sm text-gray-400 mt-1">
-                    {new Date(selectedLog.createdAt).toLocaleString()}
-                  </p>
-                </div>
-                <button
-                  onClick={() => setSelectedLog(null)}
-                  className="text-gray-400 hover:text-gray-600 text-2xl"
-                >
-                  ×
-                </button>
-              </div>
-
-              {/* Rating */}
-              <div className="mb-6">
-                <h3 className="text-lg font-semibold mb-2">평점</h3>
-                <div className="flex items-center space-x-1">
-                  {[...Array(5)].map((_, i) => (
-                    <span
-                      key={i}
-                      className={`text-2xl ${
-                        i < selectedLog.rating ? 'text-yellow-400' : 'text-gray-300'
-                      }`}
-                    >
-                      ★
-                    </span>
-                  ))}
-                  <span className="ml-2 text-gray-600">
-                    ({selectedLog.rating}/5점)
-                  </span>
-                </div>
-              </div>
-
-              {/* Whisky Info */}
-              {selectedLog.whisky && (
-                <div className="mb-6">
-                  <h3 className="text-lg font-semibold mb-2">위스키 정보</h3>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <span className="font-medium">카테고리:</span>
-                      <span className="ml-2 text-gray-600">{selectedLog.whisky.category}</span>
-                    </div>
-                    <div>
-                      <span className="font-medium">증류소:</span>
-                      <span className="ml-2 text-gray-600">{selectedLog.whisky.distillery}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Location */}
-              {selectedLog.location && (
-                <div className="mb-6">
-                  <h3 className="text-lg font-semibold mb-2">시음 장소</h3>
-                  <p className="text-gray-600">{selectedLog.location}</p>
-                </div>
-              )}
-
-              {/* Detailed Notes */}
-              <div className="mb-6">
-                <h3 className="text-lg font-semibold mb-2">상세 노트</h3>
-                <div className="bg-gray-50 p-4 rounded-lg">
-                  <pre className="whitespace-pre-wrap text-sm text-gray-700 font-sans">
-                    {selectedLog.memo}
-                  </pre>
-                </div>
-              </div>
-
-              {/* Actions */}
-              <div className="flex justify-end space-x-3">
-                <button
-                  onClick={() => setSelectedLog(null)}
-                  className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
-                >
-                  닫기
-                </button>
-                <button
-                  onClick={() => {
-                    setSelectedLog(null);
-                    router.push(`/whisky/${selectedLog.whiskyId}`);
-                  }}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-                >
-                  위스키 상세보기
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
-  );
+  )
 }

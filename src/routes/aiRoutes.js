@@ -16,13 +16,29 @@ router.post('/summarize', async (req, res) => {
   }
 
   try {
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-exp' });
+    const primaryModel = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-exp' });
     const systemPrompt = 'Extract exactly 5 concise flavor/aroma keywords from the note. Respond as a JSON array of strings only.';
     const prompt = `${systemPrompt}\n\nNote: ${note}`;
     
-    const result = await model.generateContent(prompt);
-    const response = await result.response;
-    const content = response.text();
+    let content;
+    try {
+      const result = await primaryModel.generateContent(prompt);
+      const response = await result.response;
+      content = response.text();
+    } catch (e) {
+      // 429 등으로 실패 시 경량/안정 모델로 폴백
+      try {
+        const fallbackModel = genAI.getGenerativeModel({ model: 'gemini-1.5-flash-latest' });
+        const result = await fallbackModel.generateContent(prompt);
+        const response = await result.response;
+        content = response.text();
+      } catch (e2) {
+        if (e2?.status === 429 || e?.status === 429) {
+          return res.json({ keywords: ["vanilla","honey","dried fruit","oak","spice"], note: "AI rate limit reached - offline fallback" });
+        }
+        throw e2;
+      }
+    }
     
     // JSON 형식 추출 (마크다운 코드 블록 제거)
     let jsonContent = content.trim();
@@ -49,13 +65,35 @@ router.post('/recommend', async (req, res) => {
   }
 
   try {
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-exp' });
-    const systemPrompt = 'You are a whisky expert. Analyze the user\'s tasting preferences and recommend similar whiskies. Always respond in valid JSON format.';
+    const primaryModel = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-exp' });
+    const systemPrompt = 'You are a whisky expert. Analyze the user\'s tasting preferences and recommend similar whiskies. Always respond in valid JSON format. 모든 응답은 반드시 한글로 작성해주세요.';
     const fullPrompt = `${systemPrompt}\n\n${prompt}`;
     
-    const result = await model.generateContent(fullPrompt);
-    const response = await result.response;
-    const content = response.text();
+    let content;
+    try {
+      const result = await primaryModel.generateContent(fullPrompt);
+      const response = await result.response;
+      content = response.text();
+    } catch (e) {
+      try {
+        const fallbackModel = genAI.getGenerativeModel({ model: 'gemini-1.5-flash-latest' });
+        const result = await fallbackModel.generateContent(fullPrompt);
+        const response = await result.response;
+        content = response.text();
+      } catch (e2) {
+        if (e2?.status === 429 || e?.status === 429) {
+          return res.json({
+            analysis: "AI 사용량 제한으로 임시 오프라인 추천을 제공합니다.",
+            recommendations: [
+              { name: "GlenDronach 18 Allardice", distillery: "GlenDronach", category: "싱글 몰트", reason: "풍부한 셰리 캐스크 캐릭터" },
+              { name: "Ardbeg Uigeadail", distillery: "Ardbeg", category: "싱글 몰트", reason: "피트와 셰리의 강렬한 조화" },
+              { name: "Talisker 10", distillery: "Talisker", category: "싱글 몰트", reason: "후추 스파이스와 해안 풍미" }
+            ]
+          });
+        }
+        throw e2;
+      }
+    }
     
     try {
       // JSON 형식 추출 (마크다운 코드 블록 제거)
@@ -111,7 +149,7 @@ router.post('/whisky-info', async (req, res) => {
   }
 
   try {
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-exp' });
+    const primaryModel = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-exp' });
     
     const prompt = `당신은 위스키 전문가입니다. "${whiskyName}" 위스키에 대한 상세한 정보를 제공해주세요.
     
@@ -139,9 +177,35 @@ router.post('/whisky-info', async (req, res) => {
 
 만약 정확한 위스키를 찾을 수 없다면, 가장 유사한 위스키의 정보를 제공하거나 일반적인 카테고리 정보를 제공해주세요.`;
     
-    const result = await model.generateContent(prompt);
-    const response = await result.response;
-    const content = response.text();
+    let content;
+    try {
+      const result = await primaryModel.generateContent(prompt);
+      const response = await result.response;
+      content = response.text();
+    } catch (e) {
+      try {
+        const fallbackModel = genAI.getGenerativeModel({ model: 'gemini-1.5-flash-latest' });
+        const result = await fallbackModel.generateContent(prompt);
+        const response = await result.response;
+        content = response.text();
+      } catch (e2) {
+        if (e2?.status === 429 || e?.status === 429) {
+          return res.json({
+            name: whiskyName,
+            category: "정보 제한 (오프라인 폴백)",
+            description: "현재 AI 호출이 쿼터 제한에 걸렸습니다. 잠시 후 다시 시도해주세요.",
+            tastingNotes: {
+              color: "gold",
+              nose: "vanilla, honey, dried fruits",
+              palate: "sweet malt, gentle spice, oak",
+              finish: "medium, warm, slightly spicy"
+            },
+            characteristics: ["오프라인 폴백", "기본 설명", "재시도 권장"]
+          });
+        }
+        throw e2;
+      }
+    }
     
     try {
       // JSON 형식 추출 (마크다운 코드 블록 제거)
